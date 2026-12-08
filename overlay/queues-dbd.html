@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<!--
+  Очереди Dead by Daylight — оверлей для OBS (Browser Source).
+
+  Параметры ссылки:
+    ?regions=eu-central-1,eu-west-1   — какие регионы показывать
+    &mode=live                        — live | live-event | ptb | ptb-event
+    &title=Очереди                    — заголовок панели
+    &color=a855f7                     — цвет виджета в HEX (3 или 6 знаков)
+    &scale=1.2                        — масштаб (0.5–3)
+    &refresh=60                       — автообновление в секундах (мин. 20)
+    &only=online                      — скрыть офлайн-регионы
+    &panel=0                          — без тёмной подложки
+    &opacity=0.86                     — прозрачность подложки (0–1)
+    &fade=1                           — общая непрозрачность оверлея (0.1–1)
+    &pad=12                           — отступ от края в пикселях
+    &align=left|center|right          — выравнивание по горизонтали
+    &valign=top|middle|bottom         — выравнивание по вертикали
+
+  Данные: api2.deadbyqueue.com. Флаги лежат в папке flags/.
+-->
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Очередь DBD — DBD test</title>
+
+<style>
+:root {
+  --scale: 1;
+  --accent: #a3131c;
+  --accent-rgb: 163, 19, 28;
+  --accent-light-rgb: 214, 190, 168;
+  --ink: #e8dfcd;
+  --muted: #948a7a;
+  --line: rgba(var(--accent-rgb), .3);
+  --panel-alpha: .88;
+
+  --fast: #93b07d;
+  --mid: #d0a05a;
+  --slow: #c2544a;
+  --rust: #6f4a33;
+
+  --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: Bahnschrift, "Arial Narrow", "Segoe UI", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+body {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 12px;
+}
+
+body[data-align="center"] { justify-content: center; }
+body[data-align="right"]  { justify-content: flex-end; }
+body[data-valign="middle"] { align-items: center; }
+body[data-valign="bottom"] { align-items: flex-end; }
+
+/* ---------- доска ---------- */
+
+.board {
+  position: relative;
+  font-size: calc(15px * var(--scale));
+  width: 30.5em;
+  padding: .95em 1.1em .9em 1.2em;
+  color: var(--ink);
+  border: 1px solid rgba(190, 170, 140, .18);
+  border-radius: 2px;
+  background:
+    radial-gradient(85% 120% at 6% -10%, rgba(var(--accent-rgb), .2), transparent 56%),
+    radial-gradient(75% 95% at 104% 112%, rgba(111, 74, 51, .18), transparent 58%),
+    rgba(13, 11, 10, var(--panel-alpha));
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, .65),
+    inset 0 0 2.6em rgba(0, 0, 0, .7),
+    0 1.1em 2.2em rgba(0, 0, 0, .5);
+  overflow: hidden;
+  animation: boardIn .3s ease-out;
+}
+
+.board::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: linear-gradient(180deg, transparent, var(--accent) 10%, #5a0a0f 42%, rgba(111, 74, 51, .45) 76%, transparent);
+  opacity: .6;
+}
+
+.board::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    var(--noise),
+    repeating-linear-gradient(112deg, transparent 0 37px, rgba(232, 223, 205, .05) 38px, transparent 39px 83px),
+    radial-gradient(55% 45% at 88% 88%, rgba(111, 74, 51, .2), transparent 70%);
+  background-size: 180px 180px, auto, auto;
+  opacity: .16;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+.board.no-panel {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.board.no-panel::before,
+.board.no-panel::after { display: none; }
+
+@keyframes boardIn {
+  from { opacity: 0; transform: translateY(.25em); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ---------- шапка ---------- */
+
+.head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: .6em;
+  padding-bottom: .55em;
+  border-bottom: 1px solid rgba(190, 170, 140, .16);
+}
+
+.head::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 42%;
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent), rgba(var(--accent-rgb), 0));
+  clip-path: polygon(0 0, 100% 0, 96% 100%, 0 100%);
+  opacity: .9;
+}
+
+.head::before {
+  content: "";
+  position: absolute;
+  left: .8em;
+  bottom: -.5em;
+  width: 1.5em;
+  height: .5em;
+  background: var(--accent);
+  opacity: .5;
+  clip-path: polygon(0 0, 100% 0, 91% 32%, 98% 100%, 69% 47%, 54% 92%, 37% 43%, 12% 57%);
+}
+
+.dot {
+  width: .5em;
+  height: .5em;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #6d6257;
+  color: #6d6257;
+  box-shadow: 0 0 .5em currentColor;
+}
+
+body[data-status="ok"] .dot {
+  background: var(--fast);
+  color: var(--fast);
+  animation: pulse 4.5s ease-in-out infinite;
+}
+
+body[data-status="error"] .dot {
+  background: var(--slow);
+  color: var(--slow);
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: .22; transform: scale(.88); }
+}
+
+.title {
+  font-size: 1.16em;
+  font-weight: 700;
+  font-stretch: condensed;
+  letter-spacing: .07em;
+  text-indent: .01em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-shadow:
+    0 .06em .08em rgba(0, 0, 0, .95),
+    0 0 .6em rgba(var(--accent-rgb), .18);
+}
+
+.mode {
+  margin-left: auto;
+  padding: .32em .55em .28em;
+  font-size: .56em;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--ink);
+  border: 1px solid rgba(var(--accent-rgb), .45);
+  background: rgba(var(--accent-rgb), .1);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35);
+  transform: rotate(-2deg);
+  opacity: .88;
+  white-space: nowrap;
+}
+
+.sub {
+  display: flex;
+  justify-content: space-between;
+  gap: .8em;
+  margin: .5em 0 0;
+  font-size: .62em;
+  letter-spacing: .03em;
+  color: var(--muted);
+}
+
+.sub .stale { color: var(--mid); }
+.sub .error { color: var(--slow); }
+
+/* ---------- строки ---------- */
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: .16em;
+  margin-top: .45em;
+  transition: opacity .2s ease;
+}
+
+.refreshing .rows { opacity: .55; }
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: .6em;
+  padding: .5em .55em .5em .6em;
+  border: 1px solid rgba(190, 170, 140, .1);
+  border-left: 2px solid rgba(var(--accent-rgb), .55);
+  border-radius: 1px;
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), .09), rgba(255, 255, 255, .015) 48%, transparent);
+  transition: opacity .25s ease, filter .25s ease;
+}
+
+.row:nth-child(even) {
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), .06), rgba(255, 255, 255, .008) 48%, transparent);
+}
+
+.row.is-offline { opacity: .45; filter: saturate(.5); }
+.row.is-hidden { display: none; }
+
+.flag {
+  width: 1.45em;
+  height: 1em;
+  flex: 0 0 auto;
+  object-fit: cover;
+  border-radius: 1px;
+  filter: saturate(.9) contrast(1.05);
+  box-shadow:
+    0 0 0 1px rgba(232, 223, 205, .22),
+    0 .1em .2em rgba(0, 0, 0, .55);
+}
+
+.flag-text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.45em;
+  height: 1em;
+  flex: 0 0 auto;
+  font-size: .9em;
+  border: 1px solid rgba(232, 223, 205, .22);
+  background: rgba(0, 0, 0, .35);
+}
+
+.meta {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.city {
+  font-size: 1.02em;
+  font-weight: 600;
+  letter-spacing: .03em;
+  color: var(--ink);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.country {
+  margin-top: .15em;
+  font-size: .57em;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- время ---------- */
+
+.times {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  flex: 0 0 auto;
+}
+
+.cell {
+  min-width: 4.55em;
+  padding: .16em .4em .14em;
+  text-align: right;
+  border-left: 1px solid rgba(190, 170, 140, .16);
+}
+
+.cell .label {
+  display: block;
+  font-size: .54em;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: rgba(var(--accent-light-rgb), .55);
+  white-space: nowrap;
+}
+
+.cell .val {
+  display: block;
+  margin-top: .08em;
+  font-size: 1.12em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  letter-spacing: .01em;
+  color: var(--ink);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, .9);
+  white-space: nowrap;
+}
+
+.val.fast { color: var(--fast); }
+.val.mid  { color: var(--mid); }
+.val.slow { color: var(--slow); }
+
+.state {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 9.4em;
+  padding: .2em .4em;
+  font-size: .58em;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.row.is-offline .times .cell,
+.row.is-missing .times .cell { display: none; }
+
+.row.is-offline .state,
+.row.is-missing .state { display: flex; }
+
+.row.is-offline .state {
+  color: var(--slow);
+  border: 1px solid rgba(194, 84, 74, .4);
+  transform: rotate(-1.5deg);
+}
+
+.row.is-missing .state {
+  border: 1px dashed rgba(148, 138, 122, .35);
+}
+
+/* ---------- подвал ---------- */
+
+.foot {
+  display: flex;
+  justify-content: space-between;
+  gap: .8em;
+  margin-top: .6em;
+  padding-top: .5em;
+  border-top: 1px solid rgba(190, 170, 140, .12);
+  font-size: .66em;
+  letter-spacing: .05em;
+  color: rgba(var(--accent-light-rgb), .48);
+}
+
+.foot span:last-child { text-align: right; }
+
+.credit { color: rgba(var(--accent-light-rgb), .55); }
+.credit::before {
+  content: "";
+  display: inline-block;
+  width: .42em;
+  height: .42em;
+  margin-right: .45em;
+  background: var(--accent);
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  opacity: .85;
+}
+.credit b { color: var(--ink); font-weight: 600; }
+
+/* ---------- обновление ---------- */
+
+body.fresh .dot { animation: freshPop .55s ease-out; }
+body.fresh #updated { animation: freshText .7s ease-out; }
+
+@keyframes freshPop {
+  0%   { transform: scale(1.3); box-shadow: 0 0 1.1em currentColor; }
+  100% { transform: scale(1); box-shadow: 0 0 .5em currentColor; }
+}
+
+@keyframes freshText {
+  0%   { color: var(--ink); text-shadow: 0 0 .6em rgba(var(--accent-rgb), .7); }
+  100% { color: var(--muted); text-shadow: none; }
+}
+</style>
+</head>
+
+<body data-status="loading" data-align="left" data-valign="top">
+
+<div class="board" id="board">
+  <div class="head">
+    <span class="dot"></span>
+    <div class="title" id="title">Очередь DBD</div>
+    <div class="mode" id="mode">Обычный режим</div>
+  </div>
+
+  <div class="sub">
+    <span id="updated">загрузка…</span>
+  </div>
+
+  <div class="rows" id="rows"></div>
+
+  <div class="foot">
+    <span class="credit">OBS-оверлей by <b>Cr1stalz</b></span>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- регионы: русские названия ---------- */
+
+  var REGIONS = {
+    "us-east-1":      { name: "Вирджиния",   country: "США · Восток",        flag: "us" },
+    "us-east-2":      { name: "Огайо",       country: "США · Восток",        flag: "us" },
+    "us-west-1":      { name: "Калифорния",  country: "США · Запад",         flag: "us" },
+    "us-west-2":      { name: "Орегон",      country: "США · Запад",         flag: "us" },
+    "ca-central-1":   { name: "Монреаль",    country: "Канада",              flag: "ca" },
+    "eu-central-1":   { name: "Франкфурт",   country: "Германия",            flag: "de" },
+    "eu-west-1":      { name: "Дублин",      country: "Ирландия",            flag: "ie" },
+    "eu-west-2":      { name: "Лондон",      country: "Великобритания",      flag: "gb" },
+    "sa-east-1":      { name: "Сан-Паулу",   country: "Бразилия",            flag: "br" },
+    "ap-south-1":     { name: "Мумбаи",      country: "Индия",               flag: "in" },
+    "ap-east-1":      { name: "Гонконг",     country: "Китай",               flag: "hk" },
+    "ap-northeast-1": { name: "Токио",       country: "Япония",              flag: "jp" },
+    "ap-northeast-2": { name: "Сеул",        country: "Южная Корея",         flag: "kr" },
+    "ap-southeast-1": { name: "Сингапур",    country: "Сингапур",            flag: "sg" },
+    "ap-southeast-2": { name: "Сидней",      country: "Австралия",           flag: "au" }
+  };
+
+  var MODES = {
+    "live":       "Обычный режим",
+    "live-event": "Режим события",
+    "ptb":        "Тестовый клиент",
+    "ptb-event":  "PTB · событие"
+  };
+
+  var API = {
+    queues:  "https://api2.deadbyqueue.com/queues",
+    regions: "https://api2.deadbyqueue.com/regions",
+    when:    "https://api2.deadbyqueue.com/region/when"
+  };
+
+  /* ---------- настройки из ссылки ---------- */
+
+  var q = new URLSearchParams(location.search);
+
+  function num(value, fallback) {
+    var n = parseFloat(value);
+    return isFinite(n) ? n : fallback;
+  }
+
+  function parseHexColor(value) {
+    if (!value) return null;
+
+    var hex = String(value).trim().replace(/^#/, "");
+
+    if (/^[0-9a-f]{3}$/i.test(hex)) {
+      hex = hex.split("").map(function (c) { return c + c; }).join("");
+    }
+
+    if (!/^[0-9a-f]{6}$/i.test(hex)) return null;
+
+    function channel(start) { return parseInt(hex.slice(start, start + 2), 16); }
+    function light(c) { return Math.round(c + (255 - c) * .58); }
+
+    var r = channel(0);
+    var g = channel(2);
+    var b = channel(4);
+
+    return {
+      hex: "#" + hex.toLowerCase(),
+      rgb: r + ", " + g + ", " + b,
+      light: light(r) + ", " + light(g) + ", " + light(b)
+    };
+  }
+
+  var CFG = {
+    regions: (q.get("regions") || "eu-central-1,eu-west-1,eu-west-2")
+      .split(",").map(function (s) { return s.trim(); }).filter(Boolean),
+    mode: MODES[q.get("mode")] ? q.get("mode") : "live",
+    title: q.get("title") || "Очередь DBD",
+    color: q.get("color") || "",
+    refresh: Math.max(20, num(q.get("refresh"), 60)),
+    scale: Math.min(3, Math.max(.5, num(q.get("scale"), 1))),
+    onlyOnline: q.get("only") === "online",
+    panel: q.get("panel") !== "0",
+    opacity: Math.min(1, Math.max(0, num(q.get("opacity"), .86))),
+    fade: Math.min(1, Math.max(.1, num(q.get("fade"), 1))),
+    pad: Math.max(0, Math.min(120, num(q.get("pad"), 12))),
+    align: q.get("align") === "center" ? "center" : q.get("align") === "right" ? "right" : "left",
+    valign: q.get("valign") === "middle" ? "middle" : q.get("valign") === "bottom" ? "bottom" : "top"
+  };
+
+  if (!CFG.regions.length) CFG.regions = ["eu-central-1"];
+
+  document.documentElement.style.setProperty("--scale", CFG.scale);
+  document.documentElement.style.setProperty("--panel-alpha", CFG.opacity);
+
+  var customColor = parseHexColor(CFG.color);
+  if (customColor) {
+    document.documentElement.style.setProperty("--accent", customColor.hex);
+    document.documentElement.style.setProperty("--accent-rgb", customColor.rgb);
+    document.documentElement.style.setProperty("--accent-light-rgb", customColor.light);
+  }
+
+  document.body.dataset.align = CFG.align;
+  document.body.dataset.valign = CFG.valign;
+  document.body.style.padding = CFG.pad + "px";
+
+  var boardEl = document.getElementById("board");
+  var titleEl = document.getElementById("title");
+  var modeEl = document.getElementById("mode");
+  var rowsEl = document.getElementById("rows");
+  var updatedEl = document.getElementById("updated");
+  boardEl.classList.toggle("no-panel", !CFG.panel);
+  boardEl.style.opacity = CFG.fade;
+  titleEl.textContent = CFG.title;
+  modeEl.textContent = MODES[CFG.mode];
+
+  /* ---------- вспомогательное ---------- */
+
+  function el(tag, className) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    return node;
+  }
+
+  function info(code) {
+    return REGIONS[code] || { name: code, country: "регион", flag: null };
+  }
+
+  function buildFlag(code) {
+    var data = info(code);
+
+    if (!data.flag) {
+      var fallback = el("div", "flag-text");
+      fallback.textContent = "🌐";
+      return fallback;
+    }
+
+    var img = el("img", "flag");
+    img.src = "flags/" + data.flag + ".png";
+    img.alt = "";
+    img.addEventListener("error", function () {
+      var globe = el("div", "flag-text");
+      globe.textContent = "🌐";
+      if (img.parentNode) img.parentNode.replaceChild(globe, img);
+    });
+    return img;
+  }
+
+  /* 95 -> "1м 35с", 11 -> "11с", 3700 -> "1ч 2м" */
+  function fmtTime(seconds) {
+    var s = Math.max(0, Math.round(Number(seconds) || 0));
+    if (s < 60) return s + "с";
+
+    var m = Math.floor(s / 60);
+    var rest = s % 60;
+    if (m < 60) return rest ? m + "м " + rest + "с" : m + "м";
+
+    var h = Math.floor(m / 60);
+    var mm = m % 60;
+    return mm ? h + "ч " + mm + "м" : h + "ч";
+  }
+
+  function plural(n, one, few, many) {
+    var n10 = n % 10;
+    var n100 = n % 100;
+    if (n10 === 1 && n100 !== 11) return one;
+    if (n10 >= 2 && n10 <= 4 && (n100 < 10 || n100 >= 20)) return few;
+    return many;
+  }
+
+  function fmtAgo(seconds) {
+    var s = Math.max(0, Math.round(seconds));
+    if (s < 60) return s + " " + plural(s, "секунду", "секунды", "секунд") + " назад";
+
+    var m = Math.round(s / 60);
+    if (m < 60) return m + " " + plural(m, "минуту", "минуты", "минут") + " назад";
+
+    var h = Math.round(m / 60);
+    if (h < 48) return h + " " + plural(h, "час", "часа", "часов") + " назад";
+
+    var d = Math.round(h / 24);
+    return d + " " + plural(d, "день", "дня", "дней") + " назад";
+  }
+
+  function fmtAgoShort(seconds) {
+    var s = Math.max(0, Math.round(seconds));
+    if (s < 60) return s + " с назад";
+
+    var m = Math.round(s / 60);
+    if (m < 60) return m + " мин назад";
+
+    var h = Math.round(m / 60);
+    if (h < 48) return h + " ч назад";
+
+    return Math.round(h / 24) + " дн назад";
+  }
+
+  function severity(seconds) {
+    if (seconds <= 60) return "fast";
+    if (seconds <= 180) return "mid";
+    return "slow";
+  }
+
+  /* ---------- построение строк ---------- */
+
+  var rowRefs = {};
+
+  function makeCell(label) {
+    var cell = el("div", "cell");
+    var cap = el("span", "label");
+    cap.textContent = label;
+    var val = el("span", "val");
+    val.textContent = "—";
+    cell.appendChild(cap);
+    cell.appendChild(val);
+    return { node: cell, val: val };
+  }
+
+  function buildRows() {
+    var frag = document.createDocumentFragment();
+
+    CFG.regions.forEach(function (code) {
+      var data = info(code);
+      var row = el("div", "row");
+      row.dataset.region = code;
+
+      var flag = buildFlag(code);
+
+      var meta = el("div", "meta");
+      var city = el("div", "city");
+      city.textContent = data.name;
+      var country = el("div", "country");
+      country.textContent = data.country;
+      meta.appendChild(city);
+      meta.appendChild(country);
+
+      var times = el("div", "times");
+      var killer = makeCell("Убийца");
+      var survivor = makeCell("Выживший");
+      var state = el("div", "state");
+      state.textContent = "—";
+
+      times.appendChild(killer.node);
+      times.appendChild(survivor.node);
+      times.appendChild(state);
+
+      row.appendChild(flag);
+      row.appendChild(meta);
+      row.appendChild(times);
+      frag.appendChild(row);
+
+      rowRefs[code] = { row: row, killer: killer.val, survivor: survivor.val, state: state, country: country };
+    });
+
+    rowsEl.innerHTML = "";
+    rowsEl.appendChild(frag);
+  }
+
+  function setCell(node, raw) {
+    if (raw === "x" || raw === null || raw === undefined || raw === "") {
+      node.textContent = "—";
+      node.className = "val";
+      return;
+    }
+
+    var sec = Number(raw);
+    if (!isFinite(sec)) {
+      node.textContent = "—";
+      node.className = "val";
+      return;
+    }
+
+    node.textContent = fmtTime(sec);
+    node.className = "val " + severity(sec);
+  }
+
+  /* ---------- отрисовка ---------- */
+
+  function render(queues, enabled, lastSeen) {
+    var modeData = (queues.queues && queues.queues[CFG.mode]) || {};
+    var enabledMap = (enabled && enabled.regions) || {};
+    var seenMap = (lastSeen && lastSeen.regions) || {};
+    var now = Math.floor(Date.now() / 1000);
+
+    CFG.regions.forEach(function (code) {
+      var ref = rowRefs[code];
+      if (!ref) return;
+
+      var regionEnabled = enabledMap[code] !== false;
+      var entry = modeData[code];
+      var hasTimes = entry && (entry.killer || entry.survivor);
+
+      var hide = CFG.onlyOnline && (!regionEnabled || !hasTimes);
+      ref.row.classList.toggle("is-hidden", hide);
+      ref.row.classList.toggle("is-offline", !regionEnabled);
+      ref.row.classList.toggle("is-missing", regionEnabled && !hasTimes);
+
+      if (!regionEnabled) {
+        ref.country.textContent = info(code).country + " · не в сети";
+        var seen = seenMap[code];
+        ref.state.textContent = seen ? fmtAgo(now - seen) : "не в сети";
+        return;
+      }
+
+      ref.country.textContent = info(code).country;
+
+      if (!hasTimes) {
+        ref.state.textContent = "нет данных";
+        return;
+      }
+
+      setCell(ref.killer, entry.killer && entry.killer.time);
+      setCell(ref.survivor, entry.survivor && entry.survivor.time);
+    });
+
+    var ts = Number(queues.lastupdated2);
+    lastDataTs = isFinite(ts) && ts > 0 ? ts : 0;
+    updateAge();
+  }
+
+  function updateAge() {
+    if (document.body.dataset.status === "error") return;
+
+    var nowSec = Math.floor(Date.now() / 1000);
+    var fetchText = "";
+    var dataText = "";
+    var stale = false;
+
+    if (lastFetchTs) {
+      fetchText = "проверено " + fmtAgoShort(Math.floor((Date.now() - lastFetchTs) / 1000));
+    }
+
+    if (lastDataTs) {
+      var dataAge = nowSec - lastDataTs;
+      dataText = "данные обновлены " + fmtAgoShort(dataAge);
+      stale = dataAge > 45 * 60;
+    }
+
+    if (fetchText) {
+      updatedEl.textContent = dataText ? fetchText + " · " + dataText : fetchText;
+    }
+    updatedEl.classList.toggle("stale", stale);
+  }
+
+  /* ---------- загрузка ---------- */
+
+  var controller = null;
+  var requestId = 0;
+  var lastFetchTs = 0;
+  var lastDataTs = 0;
+
+  function getJson(url, signal) {
+    return fetch(url, { signal: signal, cache: "no-store", headers: { Accept: "application/json" } })
+      .then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      });
+  }
+
+  function refresh() {
+    requestId += 1;
+    var id = requestId;
+
+    if (controller) controller.abort();
+    controller = new AbortController();
+    var signal = controller.signal;
+
+    boardEl.parentNode.classList.add("refreshing");
+
+    var jobs = [getJson(API.queues, signal), getJson(API.regions, signal)];
+
+    // /region/when не критичен — если упал, показываем просто «не в сети»
+    jobs.push(
+      getJson(API.when, signal).catch(function () { return null; })
+    );
+
+    Promise.all(jobs)
+      .then(function (data) {
+        if (id !== requestId) return;
+        document.body.dataset.status = "ok";
+        updatedEl.classList.remove("error");
+        lastFetchTs = Date.now();
+        render(data[0], data[1], data[2]);
+        document.body.classList.add("fresh");
+        setTimeout(function () { document.body.classList.remove("fresh"); }, 750);
+      })
+      .catch(function (error) {
+        if (id !== requestId) return;
+        if (error && error.name === "AbortError") return;
+        document.body.dataset.status = "error";
+        updatedEl.textContent = "нет связи — показываю последние данные";
+        updatedEl.classList.add("error");
+      })
+      .finally(function () {
+        if (id === requestId) boardEl.parentNode.classList.remove("refreshing");
+      });
+  }
+
+  buildRows();
+  refresh();
+  setInterval(refresh, CFG.refresh * 1000);
+  setInterval(updateAge, 1000);
+
+  // если вкладка была свёрнута — обновляемся сразу при возврате
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) refresh();
+  });
+})();
+</script>
+
+</body>
+</html>
